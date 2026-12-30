@@ -2,10 +2,12 @@
 SignalHook is to allow the logging functions
 to also be sent to the PySide UI
 """
-import logging as log
+import logging
+
+from log import log
 
 
-class SignalHook(log.StreamHandler):
+class SignalHook(logging.StreamHandler):
     """
     SignalHook is to allow the logging functions
     to also be sent to the PySide UI
@@ -25,9 +27,11 @@ class SignalHook(log.StreamHandler):
             :type loging.LogRecord
         """
         if self.signal is not None:
-            if record.levelno == log.INFO:
-                self.signal.emit(f'{record.message}')
+            if record.levelno >= logging.ERROR:
+                color = "red"
+            elif record.levelno >= logging.WARNING:
+                color = "yellow"
             else:
-                self.signal.emit(f'{record.levelname} {record.message}')
-        else:
-            super().emit(record)
+                color = "lightgreen"
+            prefix = "" if record.levelno == logging.INFO else f"{record.levelname} "
+            self.signal.emit(f'<span style="color: {color};">{prefix}</span>{record.message}')

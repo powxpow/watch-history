@@ -7,21 +7,38 @@
     The DataFrames can then be used by other parts of the program.
 """
 #core
+import json
+import re
 from dataclasses import dataclass
 from datetime import datetime
-import json
 from json import JSONDecodeError
-import logging as log
 from pathlib import Path
-import re
-import warnings
 from zipfile import ZipFile
-#modules
-from dateutil import tz, parser as dateutil_parser
-from htmlement import parse as html_parse
-from pandas import DataFrame, concat, period_range, to_datetime
-from tzlocal import get_localzone
+from zoneinfo import ZoneInfo
 
+from dateutil import parser as dateutil_parser
+from justhtml import JustHTML
+from pandas import DataFrame, concat, period_range, to_datetime
+
+from log import log
+
+
+def _build_tzinfos() -> dict:
+    return {
+        'EST': ZoneInfo('US/Eastern'), 'EDT': ZoneInfo('US/Eastern'),
+        'CST': ZoneInfo('US/Central'), 'CDT': ZoneInfo('US/Central'),
+        'MST': ZoneInfo('US/Mountain'), 'MDT': ZoneInfo('US/Mountain'),
+        'PST': ZoneInfo('US/Pacific'), 'PDT': ZoneInfo('US/Pacific'),
+        'CET': ZoneInfo('Europe/Berlin'), 'CEST': ZoneInfo('Europe/Berlin'),
+        'EET': ZoneInfo('Europe/Athens'), 'EEST': ZoneInfo('Europe/Athens'),
+        'WET': ZoneInfo('Europe/Lisbon'), 'WEST': ZoneInfo('Europe/Lisbon'),
+        'BST': ZoneInfo('Europe/London'),
+        'MSK': ZoneInfo('Europe/Moscow'),
+        'JST': ZoneInfo('Asia/Tokyo'),
+        'KST': ZoneInfo('Asia/Seoul'),
+    }
+
+tzinfos = _build_tzinfos()
 
 @dataclass
 class ViewRecord:
@@ -127,51 +144,79 @@ class WatchHistoryDataHandler:
         return views_df
 
     @staticmethod
-    def create_views_df_html(doc):
+    def create_views_df_html(src):
         """
         create_views_df_html
         """
-        tzinfos = {"EST": tz.gettz('US/Eastern'),
-                   "CST": tz.gettz('US/Central'),
-                   "MST": tz.gettz('US/Mountain'),
-                   "PST": tz.gettz('US/Pacific')}
+        tzinfos = _build_tzinfos()
 
         views_df = None
         views = []
         idx = 0
-        last_good_tz = get_localzone()
 
-        for outer_cell in html_parse(doc, encoding="UTF-8").iterfind(".//div[@class]"):
-            if outer_cell.get('class').startswith('outer-cell'):
-                idx += 1
-                div = outer_cell.find('.//div[1]/div[@class][2]')
-                channel_alink = div.find(".//a[2]")
-                if channel_alink is not None:
-                    #now process the video view
-                    video_alink = div.find(".//a[1]")
-                    vw_date = div.find(".//br[2]").tail.replace('\u202f', ' ')
-                    view_date = re.search('.*[AP]M', vw_date).group(0)
-                    view_date = dateutil_parser.parse(view_date)
-                    vw_tz = vw_date.rsplit(' ', 1)[1]
-                    if vw_tz is not None and vw_tz in tzinfos:
-                        last_good_tz = tzinfos[vw_tz]
-                    view_date = view_date.replace(tzinfo=last_good_tz)
-                    #get ids
-                    ch_url = channel_alink.get('href')
-                    ch_id = ch_url.split("/channel/", 1)[1] if "/channel/" in ch_url else ch_url
-                    vd_url = video_alink.get('href')
-                    vd_id = vd_url.split("?v=", 1)[1] if '?v=' in vd_url else vd_url
+        doc = JustHTML(src.read(), sanitize=False)
 
-                    view_record = ViewRecord(
-                        channel_title=channel_alink.text,
-                        channel_url=ch_url,
-                        channel_id=ch_id,
-                        video_title=video_alink.text,
-                        video_url=vd_url,
-                        video_id=vd_id,
-                        view=view_date
-                    )
-                    views.append(view_record)
+        idx = 0
+        for outer_cell in doc.query("div.outer-cell"):
+            idx += 1
+
+            # .//div[1]/div[@class][2]
+            first_div = outer_cell.query_one("div")
+            if first_div is None:
+                continue
+            divs_with_class = first_div.query("div[class]")
+            if len(divs_with_class) < 2:
+                continue
+            div = divs_with_class[1]
+
+            # .//a[2] and .//a[1]
+            links = div.query("a")
+            if len(links) < 2:
+                continue
+            channel_alink = links[1]
+            video_alink = links[0]
+
+            # .//br[2].tail  →  get next text sibling of 2nd <br>
+            brs = div.query("br")
+            if len(brs) < 2:
+                continue
+            br2 = brs[1]
+            parent = br2.parent
+            children = parent.children
+            br_idx = children.index(br2)
+            vw_date = None
+            if br_idx + 1 < len(children) and children[br_idx + 1].name == "#text":
+                vw_date = children[br_idx + 1].text
+            if vw_date is None:
+                continue
+
+            vw_date = re.sub(r'\s+', ' ', vw_date.replace('\u202f', ' ')).strip()
+            parts = vw_date.rsplit(' ', 2)
+            if len(parts) >= 3 and parts[2] in tzinfos:
+                date_part, ampm, tz_abbr = parts
+                view_date = datetime.strptime(f"{date_part} {ampm}", '%b %d, %Y, %I:%M:%S %p')
+                view_date = view_date.replace(tzinfo=tzinfos[tz_abbr])
+            else:
+                # Unknown or missing tz — parse just the date/time, ignore the rest
+                view_date = datetime.strptime(' '.join(vw_date.split()[:5]), '%b %d, %Y, %I:%M:%S %p')   
+            view_date = view_date.astimezone().replace(tzinfo=None)
+
+            # get ids
+            ch_url = channel_alink.attrs["href"]
+            ch_id = ch_url.split("/channel/", 1)[1] if "/channel/" in ch_url else ch_url
+            vd_url = video_alink.attrs["href"]
+            vd_id = vd_url.split("?v=", 1)[1] if '?v=' in vd_url else vd_url
+
+            view_record = ViewRecord(
+                channel_title=channel_alink.to_text(),
+                channel_url=ch_url,
+                channel_id=ch_id,
+                video_title=video_alink.to_text(),
+                video_url=vd_url,
+                video_id=vd_id,
+                view=view_date,
+            )
+            views.append(view_record)
 
         if len(views) > 0:
             views_df = DataFrame(views)
@@ -206,28 +251,34 @@ class WatchHistoryDataHandler:
         """
         Create Monthly Views DataFrame from Views DataFrame.
         """
-        #2024-04: the pandas team is still in discussions on how to make periods timezone aware
-        #Ignore specific UserWarning message, our data/graph gives the general idea to the user
-        warn = 'Converting to PeriodArray/Index representation will drop timezone information.'
-        warnings.filterwarnings('ignore', message=warn, )
+        views_df['view'] = views_df['view'].apply(lambda x: x.replace(tzinfo=None))
+        views_df['view'] = to_datetime(views_df['view'])
 
-        #set up the monthly slots (mdf)
-        idx = period_range(views_df['view'].min(), views_df['view'].max(), freq='M')
+        # 1. period_range — bounds are now tz-naive
+        idx = period_range(
+            views_df['view'].min(),
+            views_df['view'].max(),
+            freq='M'
+        )
         mdf = DataFrame(idx.to_timestamp(), columns=['view'])
         mdf['count'] = 0
-        #collapse the views data into counts
-        vdf = DataFrame(views_df['view'].dt.to_period("M").dt.to_timestamp(), columns=['view'])
+
+        # 2. vdf
+        vdf = DataFrame(
+            views_df['view'].dt.to_period("M").dt.to_timestamp(),
+            columns=['view']
+        )
         vdf['count'] = vdf['view'].map(
-            views_df['view'].dt.to_period("M").dt.to_timestamp().value_counts())
-        #merge the monthly slots and view data counts, keep the highest values
+            views_df['view'].dt.to_period("M").dt.to_timestamp().value_counts()
+        )
+
+        # merge the monthly slots and view data counts, keep the highest values
         monthlyviews_df = concat([vdf, mdf], axis=0).sort_values(['view', 'count'])
         monthlyviews_df = monthlyviews_df.drop_duplicates(
             subset='view', keep='last').reset_index(drop=True)
         monthlyviews_df = monthlyviews_df.rename(columns={'view': 'month'})
-        #Reset warnings to defaults
-        warnings.resetwarnings()
 
-        return monthlyviews_df
+        return monthlyviews_df   
 
     @staticmethod
     def create_count_df(a_df, cols, key, count_name):

@@ -2,11 +2,13 @@
    Does some handling of the path before calling Watch History Data.
    If creating the Views DataFrame is succesful, it then calls Watch
    History Data to create the other DataFrames (Videos, Channels).
-   Finally, if all the data was created properly, it will call the 
+   Finally, if all the data was created properly, it will call the
    Spreadsheet Renderer (currently only whexcel) to create the spreadsheet."""
 #core
-import logging as log
 from pathlib import Path, PurePath
+
+from log import log
+
 #modules
 from pandas import DataFrame
 
@@ -18,7 +20,7 @@ class WatchHistoryRun():
 
     def __init__(self, log_handler=None, data_handler=None, spreadsheet=None):
         if log_handler is not None:
-            log.getLogger().addHandler(log_handler)
+            log.addHandler(log_handler)
         self.whdf = data_handler
         self.ss = spreadsheet
 
@@ -82,12 +84,12 @@ class WatchHistoryRun():
                 monthlyviews_df = wh.create_monthlyviews_df(views_df)
             if isinstance(channels_df, DataFrame) and self.ss is not None:
                 dataframes = {
-                    'views_df': views_df,
-                    'videos_df': videos_df,
                     'channels_df': channels_df,
-                    'monthlyviews_df': monthlyviews_df
+                    'videos_df': videos_df,
+                    'views_df': views_df,
+                    'monthlyviews_df': monthlyviews_df,
                 }
                 self.ss.export_spreadsheet(dest_file, dataframes)
             else:
                 log.info("No Watched History data to work with.")
-                log.info("Done.")
+    log.info("Done.")

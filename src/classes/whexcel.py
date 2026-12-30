@@ -1,8 +1,10 @@
 """excelbuilder"""
 #core
-from dataclasses import dataclass
-import logging as log
 import os
+from dataclasses import dataclass
+
+from log import log
+
 #modules
 from numpy.dtypes import DateTime64DType
 from pandas import DataFrame, ExcelWriter, Timestamp
@@ -52,7 +54,7 @@ class ExcelBuilder:
             a_df.insert(idx, col_label,
                         a_df.apply(lambda row: Hyperlink(row[title_col], row[url_col]),
                                    axis=1))
-            a_df.drop(columns=[title_col, url_col], inplace=True)
+            a_df = a_df.drop(columns=[title_col, url_col])
         return a_df
 
     def export_spreadsheet(self, filename, dfs):

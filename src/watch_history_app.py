@@ -1,32 +1,33 @@
 """watch_history_app"""
 
 #core
-import logging
 import os
 import platform
 import subprocess
 import sys
 from pathlib import Path, PurePath
 
-#modules
-# pylint: disable=no-name-in-module
 from PySide6.QtCore import QThread, Signal
+from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import (
     QApplication,
-    QMainWindow,
     QFileDialog,
+    QLabel,
+    QMainWindow,
+    QPlainTextEdit,
+    QPushButton,
     QVBoxLayout,
     QWidget,
-    QLabel,
-    QPlainTextEdit,
-    QPushButton)
-from PySide6.QtGui import QPalette, QColor
+)
+
 #classes
 from classes.signalhook import SignalHook
-# pylint: disable=import-error
-from classes.whrun import WatchHistoryRun
 from classes.whdata import WatchHistoryDataHandler as whdh
 from classes.whexcel import ExcelBuilder as excel
+from classes.whrun import WatchHistoryRun
+
+#modules
+from log import log
 
 
 class ProcessHistoryThread(QThread):
@@ -52,17 +53,19 @@ class ProcessHistoryThread(QThread):
 
 class WatchHistoryApp(QMainWindow):
     """WatchHistoryApp"""
+    os.environ["QT_ACCESSIBILITY"] = "0"   
     source_file = None
     dest_folder = os.path.expanduser('~/Downloads')
     dest_file = None
     run_thread = None
     #Keep the feedback object around so we don't reinitialize and get double messages
-    run_feedback = SignalHook(stream=sys.stdout)
+    run_feedback = SignalHook(stream=None)
+    log.addHandler(run_feedback)
 
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Watch History App")
-        self.setGeometry(100, 100, 600, 500)
+        self.setGeometry(100, 100, 600, 600)
 
         #styles
         self.style_path_unset = "border: 1px solid gray; border-radius: 6px;"
@@ -161,7 +164,6 @@ class WatchHistoryApp(QMainWindow):
         self.run_button.setStyleSheet(None)
         self.run_button.setEnabled(False)
         if self.source_file is not None:
-            logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s\t%(message)s')
             self.thread_start()
 
     def thread_start(self):
@@ -179,7 +181,7 @@ class WatchHistoryApp(QMainWindow):
 
     def thread_update(self, run_feedback):
         """thread_update"""
-        self.run_console.appendPlainText(run_feedback)
+        self.run_console.appendHtml(run_feedback)   
 
     def thread_finished(self):
         """thread_finished"""
