@@ -3,8 +3,6 @@
 import os
 from dataclasses import dataclass
 
-from log import log
-
 #modules
 from numpy.dtypes import DateTime64DType
 from pandas import DataFrame, ExcelWriter, Timestamp
@@ -12,6 +10,8 @@ from pandas.core.dtypes.dtypes import DatetimeTZDtype
 from tzlocal import get_localzone
 from xlsxwriter import __name__ as XLSXWRITER
 from xlsxwriter.utility import xl_col_to_name
+
+from log import log
 
 
 @dataclass

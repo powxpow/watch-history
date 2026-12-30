@@ -7,10 +7,10 @@
 #core
 from pathlib import Path, PurePath
 
-from log import log
-
 #modules
 from pandas import DataFrame
+
+from log import log
 
 
 class WatchHistoryRun():
