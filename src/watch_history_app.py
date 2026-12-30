@@ -65,7 +65,7 @@ class WatchHistoryApp(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Watch History App")
-        self.setGeometry(100, 100, 600, 600)
+        self.setGeometry(100, 100, 720, 600)
 
         #styles
         self.style_path_unset = "border: 1px solid gray; border-radius: 6px;"

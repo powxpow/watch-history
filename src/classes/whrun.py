@@ -13,7 +13,7 @@ from pandas import DataFrame
 from log import log
 
 
-class WatchHistoryRun():
+class WatchHistoryRun:
     """WatchHistoryRun"""
     whdf = None
     spreadsheet = None

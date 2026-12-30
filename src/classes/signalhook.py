@@ -34,4 +34,4 @@ class SignalHook(logging.StreamHandler):
             else:
                 color = "lightgreen"
             prefix = "" if record.levelno == logging.INFO else f"{record.levelname} "
-            self.signal.emit(f'<span style="color: {color};">{prefix}</span>{record.message}')
+            self.signal.emit(f'<div style="white-space: pre;"><span style="color: {color};">{prefix}</span>{record.message}</div>')

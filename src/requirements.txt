@@ -1,4 +1,4 @@
-justhtml>=0.1.0
+justhtml>=3.25.0
 numpy>=1.26.4
 pandas>=2.2.1
 PySide6_Essentials>=6.6.2
